@@ -69,6 +69,15 @@ export interface GameState {
 }
 
 export const CRICKET_NUMBERS = [20, 19, 18, 17, 16, 15, 25];
+/** Numbers clockwise from the top of the board. */
+export const BOARD_ORDER = [20, 1, 18, 4, 13, 6, 10, 15, 2, 17, 3, 19, 7, 16, 8, 11, 14, 9, 12, 5];
+
+/** The two numbers next to `n` on the board (counter-clockwise, clockwise). */
+export function neighbours(n: number): [number, number] {
+  const i = BOARD_ORDER.indexOf(n);
+  return [BOARD_ORDER[(i + 19) % 20], BOARD_ORDER[(i + 1) % 20]];
+}
+
 export const ATC_SEQUENCE = [...Array.from({ length: 20 }, (_, i) => i + 1), 25];
 
 export function defaultConfig(): MatchConfig {
