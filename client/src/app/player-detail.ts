@@ -164,7 +164,7 @@ const HITS: { label: string; n: number; m: number }[] = [
 
           <section class="panel">
             <h3>Hits</h3>
-            <p class="muted sub">All modes, per 100 darts</p>
+            <p class="muted sub">Per 100 darts ({{ scope() }})</p>
             <div class="hits">
               @for (h of hits(); track h.label) {
                 <div [class.zero]="!h.count"><b>{{ h.count }}</b><span>{{ h.label }}</span><small>{{ h.rate }}</small></div>
@@ -174,7 +174,7 @@ const HITS: { label: string; n: number; m: number }[] = [
 
           <section class="panel">
             <h3>Where the darts land</h3>
-            <p class="muted sub">Every dart in every mode. Tap a field.</p>
+            <p class="muted sub">Every dart ({{ scope() }}). Tap a field.</p>
             <app-heatmap [board]="s.board" [throws]="s.throws" [misses]="s.misses" />
           </section>
 
@@ -274,6 +274,10 @@ export class PlayerDetail {
   protected readonly name = computed(() => this.profiles.list().find((p) => p.id === this.id())?.name ?? 'Player');
 
   protected readonly filtered = computed(() => this.mode() !== 'all' || this.period() !== null);
+  /** Active filter as text, e.g. "X01 · 30 days". */
+  protected readonly scope = computed(() =>
+    [MODES.find((m) => m.id === this.mode())?.label, PERIODS.find((p) => p.days === this.period())?.label].join(' · '),
+  );
 
   private readonly filter = computed<StatsFilter>(() => {
     const days = this.period();
