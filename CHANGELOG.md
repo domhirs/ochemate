@@ -4,6 +4,8 @@ All notable changes to Ochemate. Format follows [Keep a Changelog](https://keepa
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-11-30
+
 ### Added
 
 - Advanced stats page per saved player, opened from "Advanced stats" on the player card: dartboard heatmap of every dart, radar chart of the hit rate per finishing double, 3-dart average by visit in the leg, visit ranges from 0–39 up to 180, hit counts for T15–T20, single bull and bull, and strengths and weaknesses derived from the numbers.
@@ -58,7 +60,8 @@ All notable changes to Ochemate. Format follows [Keep a Changelog](https://keepa
 - Match history with stats, saved players, themes and custom voices.
 - Prebuilt image on GHCR with semver tags.
 
-[Unreleased]: https://github.com/domhirs/ochemate/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/domhirs/ochemate/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/domhirs/ochemate/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/domhirs/ochemate/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/domhirs/ochemate/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/domhirs/ochemate/compare/v0.1.1...v0.2.0
