@@ -4,9 +4,10 @@ import { Heatmap } from './charts/heatmap';
 import { LineChart } from './charts/line-chart';
 import { Radar } from './charts/radar';
 import { TrendChart } from './charts/trend-chart';
+import { ZoneMap } from './charts/zone-map';
 import { GameService } from './game.service';
 import { Mode } from './game-logic';
-import { AdvancedStats, StatsFilter, StatsKind, TREND_WINDOW, advancedStats, avg3, avgTrend, boardKey } from './player-stats';
+import { AdvancedStats, StatsFilter, StatsKind, TREND_WINDOW, advancedStats, avg3, avgTrend, boardKey, mpr } from './player-stats';
 import { Profiles } from './profiles';
 import { takeaways } from './takeaways';
 
@@ -38,7 +39,7 @@ const HITS: { label: string; n: number; m: number }[] = [
 
 @Component({
   selector: 'app-player-detail',
-  imports: [Heatmap, LineChart, Radar, TrendChart],
+  imports: [Heatmap, LineChart, Radar, TrendChart, ZoneMap],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <section class="panel">
@@ -79,9 +80,18 @@ const HITS: { label: string; n: number; m: number }[] = [
             @if (kind() === 'match') {
               <div><b>{{ pct(s.base.wins, s.base.matches) }}</b><span>Win rate</span></div>
             }
-            <div><b>{{ num(avg()) }}</b><span>3-dart avg</span></div>
-            <div><b>{{ num(first9()) }}</b><span>First 9</span></div>
-            <div><b>{{ pct(s.base.checkoutHits, s.base.checkoutAttempts) }}</b><span>Checkout</span></div>
+            @if (show().x01) {
+              <div><b>{{ num(avg()) }}</b><span>3-dart avg</span></div>
+              <div><b>{{ num(first9()) }}</b><span>First 9</span></div>
+              <div><b>{{ pct(s.base.checkoutHits, s.base.checkoutAttempts) }}</b><span>Checkout</span></div>
+            }
+            @if (show().cricket) {
+              <div><b>{{ num(marksPerRound()) }}</b><span>Marks / round</span></div>
+            }
+            @if (show().atc) {
+              <div><b>{{ pct(s.atc.hits, s.atc.darts) }}</b><span>On target</span></div>
+              <div><b>{{ num(dartsPerTarget()) }}</b><span>Darts / number</span></div>
+            }
             <div><b>{{ s.throws }}</b><span>Darts</span></div>
           </div>
         </section>
@@ -162,15 +172,54 @@ const HITS: { label: string; n: number; m: number }[] = [
             </section>
           }
 
-          <section class="panel">
-            <h3>Hits</h3>
-            <p class="muted sub">Per 100 darts ({{ scope() }})</p>
-            <div class="hits">
-              @for (h of hits(); track h.label) {
-                <div [class.zero]="!h.count"><b>{{ h.count }}</b><span>{{ h.label }}</span><small>{{ h.rate }}</small></div>
-              }
-            </div>
-          </section>
+          @if (show().atc) {
+            <section class="panel">
+              <h3>Around the Clock</h3>
+              <p class="muted sub">Hit rate per number in the sequence ({{ scope() }})</p>
+              <table class="ranges">
+                <tbody>
+                  @for (t of s.atc.targets; track t.n) {
+                    <tr>
+                      <th scope="row">{{ t.n === 25 ? 'Bull' : t.n }}</th>
+                      <td class="bar"><span [style.width.%]="share(t.hits, t.attempts)"></span></td>
+                      <td class="n">{{ t.hits }}/{{ t.attempts }}</td>
+                      <td class="p">{{ pct(t.hits, t.attempts) }}</td>
+                    </tr>
+                  } @empty {
+                    <tr><td class="muted">No Around the Clock darts yet.</td></tr>
+                  }
+                </tbody>
+              </table>
+            </section>
+          }
+
+          @if (show().cricket) {
+            <section class="panel">
+              <h3>Heat zones · Cricket</h3>
+              <p class="muted sub">Darts on a Cricket number or its two neighbours per dart on the number ({{ scope() }}). Red: power zone, blue: weak zone. Tap a number.</p>
+              <app-zone-map [zones]="s.zones.cricket" />
+            </section>
+          }
+
+          @if (show().atc) {
+            <section class="panel">
+              <h3>Heat zones · Around the Clock</h3>
+              <p class="muted sub">Darts needed per hit on a number and its two neighbours ({{ scope() }}). Red: power zone, blue: weak zone. Tap a number.</p>
+              <app-zone-map [zones]="s.zones.atc" />
+            </section>
+          }
+
+          @if (show().x01 || show().cricket) {
+            <section class="panel">
+              <h3>Hits</h3>
+              <p class="muted sub">Per 100 {{ mode() === 'all' ? 'X01 and Cricket darts' : 'darts' }} ({{ scope() }})</p>
+              <div class="hits">
+                @for (h of hits(); track h.label) {
+                  <div [class.zero]="!h.count"><b>{{ h.count }}</b><span>{{ h.label }}</span><small>{{ h.rate }}</small></div>
+                }
+              </div>
+            </section>
+          }
 
           <section class="panel">
             <h3>Where the darts land</h3>
@@ -178,25 +227,27 @@ const HITS: { label: string; n: number; m: number }[] = [
             <app-heatmap [board]="s.board" [throws]="s.throws" [misses]="s.misses" />
           </section>
 
-          <section class="panel">
-            <h3>Doubles</h3>
-            <p class="muted sub">Hit rate of darts thrown at a finishing double (double out)</p>
-            @if (s.doubles.length) {
-              <app-radar [doubles]="s.doubles" />
-            } @else {
-              <p class="muted">No darts at a finishing double yet.</p>
-            }
-          </section>
+          @if (show().x01) {
+            <section class="panel">
+              <h3>Doubles</h3>
+              <p class="muted sub">Hit rate of darts thrown at a finishing double (double out)</p>
+              @if (s.doubles.length) {
+                <app-radar [doubles]="s.doubles" />
+              } @else {
+                <p class="muted">No darts at a finishing double yet.</p>
+              }
+            </section>
 
-          <section class="panel wide">
-            <h3>Scoring through the leg</h3>
-            <p class="muted sub">3-dart average by visit in the leg, visits above 170 left only</p>
-            @if (s.legCurve.length >= 2) {
-              <app-line-chart [points]="s.legCurve" [average]="avg()" />
-            } @else {
-              <p class="muted">Not enough X01 legs yet.</p>
-            }
-          </section>
+            <section class="panel wide">
+              <h3>Scoring through the leg</h3>
+              <p class="muted sub">3-dart average by visit in the leg, visits above 170 left only</p>
+              @if (s.legCurve.length >= 2) {
+                <app-line-chart [points]="s.legCurve" [average]="avg()" />
+              } @else {
+                <p class="muted">Not enough X01 legs yet.</p>
+              }
+            </section>
+          }
         </div>
       }
     }
@@ -299,13 +350,30 @@ export class PlayerDetail {
   protected readonly avg = computed(() => avg3(this.stats().base.points, this.stats().base.darts));
   protected readonly first9 = computed(() => avg3(this.stats().base.first9Points, this.stats().base.first9Darts));
   protected readonly notes = computed(() => takeaways(this.stats(), this.kind(), this.other()));
+  /** Panels that carry meaning for the selected mode. "All modes" shows a mode's panels once it has data. */
+  protected readonly show = computed(() => {
+    const m = this.mode();
+    const s = this.stats();
+    return {
+      x01: m === 'x01' || (m === 'all' && s.visits > 0),
+      cricket: m === 'cricket' || (m === 'all' && s.cricket.darts > 0),
+      atc: m === 'atc' || (m === 'all' && s.atc.darts > 0),
+    };
+  });
+  protected readonly marksPerRound = computed(() => mpr(this.stats().cricket.marks, this.stats().cricket.darts));
+  protected readonly dartsPerTarget = computed(() => {
+    const a = this.stats().atc;
+    return a.hits ? a.darts / a.hits : null;
+  });
   protected readonly maxRange = computed(() => Math.max(this.stats().busts, ...this.stats().ranges.map((r) => r.count)));
 
   protected readonly hits = computed(() => {
     const s = this.stats();
+    // Around the Clock darts follow the sequence, so they would only blur these counts.
+    const darts = s.throws - s.atc.darts;
     return HITS.map((h) => {
-      const count = s.board.get(boardKey(h.n, h.m)) ?? 0;
-      return { label: h.label, count, rate: s.throws ? ((count / s.throws) * 100).toFixed(1) : '–' };
+      const count = s.scoreBoard.get(boardKey(h.n, h.m)) ?? 0;
+      return { label: h.label, count, rate: darts ? ((count / darts) * 100).toFixed(1) : '–' };
     });
   });
 

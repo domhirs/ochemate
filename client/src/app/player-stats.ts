@@ -1,5 +1,5 @@
 import { MatchRecord } from './api';
-import { Dart, MatchConfig, Mode, applyDart, checkoutRoutes, newState } from './game-logic';
+import { ATC_SEQUENCE, CRICKET_NUMBERS, Dart, MatchConfig, Mode, applyDart, checkoutRoutes, neighbours, newState } from './game-logic';
 
 export interface PlayerStats {
   matches: number;
@@ -74,6 +74,8 @@ export interface ThrowRecord {
   opened: boolean;
   /** This dart won the leg. */
   finished: boolean;
+  /** Around the Clock: the number the player had to hit with this dart, else null. */
+  target: number | null;
 }
 
 export interface MatchAnalysis {
@@ -105,9 +107,10 @@ export function analyzeMatch(config: MatchConfig, darts: Dart[]): MatchAnalysis 
       startScore = p.score;
     }
     const remaining = isX01 ? p.score : 0;
+    const target = config.mode === 'atc' ? ATC_SEQUENCE[p.score] : null;
     applyDart(s, dart);
     const finished = s.leg !== prevLeg || (s.winner !== null && s.lastTurn !== prevLast && !s.lastTurn!.bust);
-    throws.push({ player: thrower, dart, remaining, opened: open, finished });
+    throws.push({ player: thrower, dart, remaining, opened: open, finished, target });
     if (!isX01 || s.lastTurn === prevLast) continue;
 
     const lt = s.lastTurn!;
@@ -249,7 +252,33 @@ export interface AdvancedStats {
   legCurve: LegPoint[];
   /** Visits started above 170, where every dart is meant to score. */
   scoring: { visits: number; sixtyPlus: number; tonPlus: number };
+  /** Like `board`, without Around the Clock darts (they follow the sequence, not the 20). */
+  scoreBoard: Map<string, number>;
+  /** Cricket: darts and marks on 15-20 and bull (marks per round = marks / darts * 3). */
+  cricket: { darts: number; marks: number };
+  /** Around the Clock: darts, darts that hit the current target, and both per target in sequence order. */
+  atc: { darts: number; hits: number; targets: DoubleStat[] };
+  /** Heat zones: a number and its two board neighbours, see `ZoneStat`. */
+  zones: { cricket: ZoneStat[]; atc: ZoneStat[] };
 }
+
+/**
+ * A heat zone, named after its centre number `n` (25 = bull, which has no neighbours).
+ * `attempts / hits` is the darts needed per hit there.
+ * Around the Clock: darts and hits at the targets n and its neighbours (the target of each dart is known).
+ * Cricket (15-20): darts that landed on n or a neighbour, against darts on n. The log has no aim, so a dart
+ * next to a Cricket number counts as an attempt at it. Darts off the board and the bull are left out.
+ */
+export interface ZoneStat {
+  n: number;
+  attempts: number;
+  hits: number;
+}
+
+const CRICKET_ZONES = CRICKET_NUMBERS.filter((n) => n !== 25);
+
+/** Cricket marks per round (3 darts). */
+export const mpr = (marks: number, darts: number): number | null => (darts ? (marks / darts) * 3 : null);
 
 export const boardKey = (n: number, m: number): string => `${n}:${m}`;
 
@@ -356,6 +385,11 @@ export function advancedStats(
   let throws = 0;
   let misses = 0;
   const scoring = { visits: 0, sixtyPlus: 0, tonPlus: 0 };
+  const scoreBoard = new Map<string, number>();
+  const cricket = { darts: 0, marks: 0 };
+  const targets = new Map<number, DoubleStat>(ATC_SEQUENCE.map((n) => [n, { n, attempts: 0, hits: 0 }]));
+  const atc = { darts: 0, hits: 0 };
+  const cricketZones = new Map<number, ZoneStat>(CRICKET_ZONES.map((n) => [n, { n, attempts: 0, hits: 0 }]));
 
   for (const m of matches) {
     if (!ofKind(m, kind) || !passes(m, filter)) continue;
@@ -368,8 +402,33 @@ export function advancedStats(
     for (const t of a.throws) {
       if (t.player !== index) continue;
       throws++;
+      const key = boardKey(t.dart.n, t.dart.m);
       if (t.dart.m === 0) misses++;
-      else board.set(boardKey(t.dart.n, t.dart.m), (board.get(boardKey(t.dart.n, t.dart.m)) ?? 0) + 1);
+      else {
+        board.set(key, (board.get(key) ?? 0) + 1);
+        if (t.target === null) scoreBoard.set(key, (scoreBoard.get(key) ?? 0) + 1);
+      }
+      if (m.config.mode === 'cricket') {
+        cricket.darts++;
+        if (CRICKET_NUMBERS.includes(t.dart.n)) cricket.marks += t.dart.m;
+        if (t.dart.m > 0) {
+          for (const z of cricketZones.values()) {
+            if (t.dart.n !== z.n && !neighbours(z.n).includes(t.dart.n)) continue;
+            z.attempts++;
+            if (t.dart.n === z.n) z.hits++;
+          }
+        }
+      }
+      if (t.target !== null) {
+        const hit = t.dart.m > 0 && t.dart.n === t.target;
+        const ts = targets.get(t.target)!;
+        ts.attempts++;
+        atc.darts++;
+        if (hit) {
+          ts.hits++;
+          atc.hits++;
+        }
+      }
       const target = doubleOut && t.opened ? finishingDouble(t.remaining) : null;
       if (target === null) continue;
       let d = doubles.get(target);
@@ -413,5 +472,28 @@ export function advancedStats(
     doubles: [...doubles.values()].sort((x, y) => y.attempts - x.attempts || y.n - x.n),
     legCurve,
     scoring,
+    scoreBoard,
+    cricket,
+    atc: { ...atc, targets: [...targets.values()].filter((t) => t.attempts) },
+    zones: {
+      cricket: [...cricketZones.values()].filter((z) => z.attempts),
+      atc: atcZones(targets),
+    },
   };
+}
+
+/** Around the Clock zones: each number together with its two board neighbours, plus the bull alone. */
+function atcZones(targets: Map<number, DoubleStat>): ZoneStat[] {
+  const out: ZoneStat[] = [];
+  for (const n of ATC_SEQUENCE) {
+    const members = n === 25 ? [25] : [n, ...neighbours(n)];
+    const z = { n, attempts: 0, hits: 0 };
+    for (const m of members) {
+      const t = targets.get(m)!;
+      z.attempts += t.attempts;
+      z.hits += t.hits;
+    }
+    if (z.attempts) out.push(z);
+  }
+  return out;
 }

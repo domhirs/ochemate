@@ -1,4 +1,4 @@
-import { AdvancedStats, LegPoint, StatsKind, avg3, boardKey } from './player-stats';
+import { AdvancedStats, LegPoint, StatsKind, avg3, boardKey, mpr } from './player-stats';
 
 export interface Takeaways {
   strengths: string[];
@@ -12,15 +12,17 @@ const MIN_PER_DOUBLE = 5;
 const MIN_CHECKOUTS = 10;
 const MIN_SEGMENT_DARTS = 30;
 const MIN_SCORING_VISITS = 15;
+const MIN_PER_TARGET = 5;
 
 const pct = (v: number): string => `${Math.round(v * 100)}%`;
 const fix = (v: number): string => v.toFixed(1);
 const weighted = (ps: LegPoint[]): number => ps.reduce((s, p) => s + p.avg * p.samples, 0) / ps.reduce((s, p) => s + p.samples, 0);
 const doubleName = (n: number): string => (n === 25 ? 'Bull' : `D${n}`);
+const targetName = (n: number): string => (n === 25 ? 'The bull' : `The ${n}`);
 
-/** Darts that landed in the segment of `n`, any ring. */
+/** Darts that landed in the segment of `n`, any ring. Around the Clock darts are left out: they follow the sequence. */
 function segment(adv: AdvancedStats, n: number): number {
-  return [1, 2, 3].reduce((sum, m) => sum + (adv.board.get(boardKey(n, m)) ?? 0), 0);
+  return [1, 2, 3].reduce((sum, m) => sum + (adv.scoreBoard.get(boardKey(n, m)) ?? 0), 0);
 }
 
 /**
@@ -92,9 +94,31 @@ export function takeaways(adv: AdvancedStats, kind: StatsKind, other: AdvancedSt
   const g20 = top;
   const g19 = segment(adv, 19) + segment(adv, 7) + segment(adv, 3);
   if (g20 >= MIN_SEGMENT_DARTS && g19 >= MIN_SEGMENT_DARTS) {
-    const t20 = (adv.board.get(boardKey(20, 3)) ?? 0) / g20;
-    const t19 = (adv.board.get(boardKey(19, 3)) ?? 0) / g19;
+    const t20 = (adv.scoreBoard.get(boardKey(20, 3)) ?? 0) / g20;
+    const t19 = (adv.scoreBoard.get(boardKey(19, 3)) ?? 0) / g19;
     if (t19 - t20 >= 0.05) strengths.push(`Your T19 (${pct(t19)}) is more reliable than your T20 (${pct(t20)}). Switch when the 20 is blocked or not going in.`);
+  }
+
+  const cr = adv.cricket;
+  if (cr.darts >= MIN_DARTS) {
+    const v = mpr(cr.marks, cr.darts)!;
+    if (v >= 2.5) strengths.push(`Strong in Cricket: ${fix(v)} marks per round.`);
+    else if (v < 1.2) weaknesses.push(`Cricket: ${fix(v)} marks per round. Every dart at an open number counts, even a single.`);
+  }
+
+  const at = adv.atc;
+  if (at.darts >= MIN_DARTS) {
+    const rate = at.hits / at.darts;
+    if (rate >= 0.5) strengths.push(`Accurate Around the Clock: ${pct(rate)} of darts hit the number.`);
+    else if (rate < 0.25) weaknesses.push(`Around the Clock: only ${pct(rate)} of darts hit the number.`);
+    const rated = at.targets.filter((t) => t.attempts >= MIN_PER_TARGET).map((t) => ({ ...t, rate: t.hits / t.attempts }));
+    if (rated.length >= 2) {
+      rated.sort((x, y) => y.rate - x.rate || y.attempts - x.attempts);
+      const best = rated[0];
+      const worst = rated[rated.length - 1];
+      if (best.rate - rate >= 0.15) strengths.push(`${targetName(best.n)} goes in easily: ${best.hits} of ${best.attempts} (${pct(best.rate)}).`);
+      if (rate - worst.rate >= 0.15) weaknesses.push(`${targetName(worst.n)} slows you down: ${worst.hits} of ${worst.attempts} (${pct(worst.rate)}).`);
+    }
   }
 
   const otherAvg = other ? avg3(other.base.points, other.base.darts) : null;

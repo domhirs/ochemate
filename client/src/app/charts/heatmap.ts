@@ -24,12 +24,14 @@ const fieldLabel = (n: number, m: number): string => (n === 25 ? (m === 2 ? 'Bul
         <path
           [attr.d]="f.path"
           [style.fill]="fill(f.count)"
-          [class.sel]="selected() === f.key"
           (click)="selected.set(f.key)"
           (mouseenter)="selected.set(f.key)"
         >
           <title>{{ f.label }}: {{ f.count }}</title>
         </path>
+      }
+      @for (f of focused(); track $index) {
+        <path class="focus" [attr.d]="f.path" />
       }
       @for (l of labels; track l.n) {
         <text [attr.x]="l.x" [attr.y]="l.y" text-anchor="middle" dominant-baseline="central">{{ l.n }}</text>
@@ -52,7 +54,8 @@ const fieldLabel = (n: number, m: number): string => (n === 25 ? (m === 2 ? 'Bul
     svg { width: 100%; max-width: 420px; display: block; margin: 0 auto; -webkit-tap-highlight-color: transparent; }
     .rim { fill: var(--heat-zero); }
     path { stroke: var(--surface); stroke-width: 1.2; cursor: pointer; }
-    path.sel { stroke: var(--text); stroke-width: 2.5; }
+    /* Drawn on top of all fields, so neighbours do not cover it: a shade of the accent with a glow. */
+    path.focus { fill: none; stroke: color-mix(in oklab, var(--accent) 55%, var(--text-strong)); stroke-width: 3; stroke-linejoin: round; pointer-events: none; filter: drop-shadow(0 0 4px var(--accent)); }
     text { fill: var(--muted); font: 700 17px system-ui, sans-serif; pointer-events: none; }
     .legend { display: flex; align-items: center; gap: .5rem; justify-content: center; color: var(--muted); font-size: .8rem; font-variant-numeric: tabular-nums; margin-top: .5rem; }
     .ramp { width: 9rem; height: .6rem; border-radius: 4px; background: linear-gradient(to right, var(--heat-zero), var(--heat)); }
@@ -88,6 +91,12 @@ export class Heatmap {
     });
     out.push(field(25, 1, circle(R.outerBull)), field(25, 2, circle(R.bull)));
     return out;
+  });
+
+  /** The tapped field (both single areas of a number share one key). */
+  protected readonly focused = computed(() => {
+    const key = this.selected();
+    return key ? this.fields().filter((f) => f.key === key) : [];
   });
 
   protected readonly max = computed(() => Math.max(0, ...this.board().values()));
