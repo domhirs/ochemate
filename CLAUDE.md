@@ -32,7 +32,8 @@ Local test run of the built app: `STATIC_DIR=../client/dist/client/browser PORT=
 - Server stores `{config, darts}` as JSON per match; the History view replays each record to compute stats. No stats are stored.
 - Saved players: `players` table (id, unique name) on the server, `Profiles` service on the client. A match links a player via `config.playerIds` (same order as `players`, `null` = guest); older matches have no ids. Stats are never stored, they are derived by replaying matches per profile id.
 - Data transfer: `server/transfer.js` (`/api/transfer`) exports players + matches as one versioned JSON file (`format: ochemate-export`) and imports it by replacing both tables in one transaction after full validation. It is mounted before the global 256kb JSON parser (own 10 MB limit) and `DATA_IMPORT=off` disables import (same fail-closed parsing as `VOICE_UPLOADS`). Voices and settings are not exported. Bump `VERSION` there when the file format changes.
-- Components: `setup.ts`, `game.ts`, `history.ts`, `players.ts` (manage saved players), `dartboard.ts` (SVG board, emits `Dart`), `settings.ts` (theme, sound, voices), `app.ts` (nav shell: header with New/Game and a burger menu for History, Players, Settings).
+- Training vs matches: a game with one player is training (`isTraining` in `player-stats.ts`) and never counts towards match stats. `advancedStats()` feeds the per-player stats view (`player-detail.ts`, view `stats`, charts in `charts/`, takeaways in `takeaways.ts`).
+- Components: `setup.ts`, `game.ts`, `history.ts`, `players.ts` (manage saved players), `player-detail.ts` (advanced stats of one player), `dartboard.ts` (SVG board, emits `Dart`), `settings.ts` (theme, sound, voices), `app.ts` (nav shell: header with New/Game and a burger menu for History, Players, Settings).
 - Voices: `sound.ts` plays the active voice, `voices.ts` talks to `/api/voices`. The built-in `default` voice is the pack in `public/sounds/default/` (voice.json + clips); custom voices and their clips live on the server (`server/voices.js`, blobs in SQLite) and fall back to the default clip per event. The active voice, volume and sound on/off are per device (`dartboard.voice`, `dartboard.volume`, `dartboard.sound`). A new playable event goes into `VOICE_EVENTS` (`voices.ts`) and `EVENTS` (`server/voices.js`).
 - Checkout suggestions: `checkoutRoute()` in `game-logic.ts`, cost-weighted so routes look human (T20 D16 over T13 D1).
 
@@ -60,6 +61,10 @@ The in-app name, wordmark and tagline live in `client/src/app/brand.ts`. Everyth
 - Source links: `BRAND.source` in `brand.ts` (repository and licence URLs), shown by `legal.ts` on the landing page and in Settings > About. AGPL section 13 asks a modified copy that runs as a network service to offer its own source, so a fork that hosts one points these at its own repository.
 - Wordmark font if the lettering changes (`client/public/fonts/`, credit in README)
 - Do not rename the internal identifiers: `dartboard.*` localStorage keys, the `dartboard` Docker service, image and `dartboard-data` volume, `dartboard.db`. They are a generic namespace, not the product name, and changing them orphans stored data (browser state, the match history in the Docker volume).
+
+## Status
+
+Every 0.x.y version is a prototype and stays one (stated in the README). Do not describe the app as stable or production-ready.
 
 ## Git
 

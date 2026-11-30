@@ -4,6 +4,20 @@ All notable changes to Ochemate. Format follows [Keep a Changelog](https://keepa
 
 ## [Unreleased]
 
+### Added
+
+- Advanced stats page per saved player, opened from "Advanced stats" on the player card: dartboard heatmap of every dart, radar chart of the hit rate per finishing double, 3-dart average by visit in the leg, visit ranges from 0–39 up to 180, hit counts for T15–T20, single bull and bull, and strengths and weaknesses derived from the numbers.
+
+- Advanced stats can be filtered by game mode (X01, Cricket, Around the Clock) and by period (all time, 90 days, 30 days). A trend panel shows the X01 3-dart average per game with a moving average over the last 10 games, and the change of the last 90 days against the 90 days before.
+
+- Advanced stats show what fits the selected mode: Cricket adds marks per round, Around the Clock shows the hit rate per number and darts per number instead of doubles, leg curve and treble counts.
+
+- Heat zones for Cricket and Around the Clock: the board shows each number with its two neighbours as a zone, red where the player needs few darts per hit (power zone), blue where many (weak zone).
+
+### Changed
+
+- A game with a single player counts as training: it no longer adds to match stats on the player card or in History, and History marks it "Training". Training has its own view on the advanced stats page, and the player card shows the number of training sessions.
+
 ## [0.4.0] - 2026-11-08
 
 ### Added
